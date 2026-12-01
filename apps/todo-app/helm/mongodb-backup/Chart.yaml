@@ -1,0 +1,9 @@
+apiVersion: v2
+name: todo-app-mongodb-backup
+description: Daily MongoDB backup for the Todo App
+type: application
+version: 0.1.0
+appVersion: "6.0"
+maintainers:
+  - name: I-g-or
+    url: https://github.com/I-g-or/Kubernetes-Learning-Project

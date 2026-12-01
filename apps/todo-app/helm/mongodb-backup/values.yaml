@@ -1,0 +1,75 @@
+# Default values for todo-app mongodb-backup
+
+# nameOverride replaces the name of the chart in the Chart.Name
+nameOverride: ""
+
+# fullnameOverride completely overrides the generated fullname
+fullnameOverride: "mongodb-backup"
+
+# image configures the container image that runs mongodump
+image:
+  # image.repository is the Docker image repository (without tag)
+  repository: mongo
+  # image.tag is the image tag
+  tag: "8.0"
+  # image.pullPolicy defines when the image should be pulled
+  pullPolicy: IfNotPresent
+
+# schedule configures when and how the CronJob runs
+schedule:
+  # schedule.cron is the cron expression (minute hour day-of-month month day-of-week)
+  cron: "0 2 * * *"
+  # schedule.timeZone is an IANA time zone, e.g. Europe/Kyiv (Kubernetes 1.27+); empty = controller time zone
+  timeZone: ""
+  # schedule.concurrencyPolicy is Allow, Forbid or Replace; Forbid prevents two backups from running at once
+  concurrencyPolicy: Forbid
+  # schedule.startingDeadlineSeconds is how late (in seconds) a missed run may still start
+  startingDeadlineSeconds: 3600
+  # schedule.successfulJobsHistoryLimit is how many successful Jobs are kept
+  successfulJobsHistoryLimit: 3
+  # schedule.failedJobsHistoryLimit is how many failed Jobs are kept
+  failedJobsHistoryLimit: 3
+
+# job configures the Job created by each CronJob run
+job:
+  # job.backoffLimit is how many times a failed backup Pod is retried
+  backoffLimit: 3
+  # job.ttlSecondsAfterFinished is how long a finished Job is kept before automatic deletion (12 hours)
+  ttlSecondsAfterFinished: 43200
+  # job.restartPolicy is OnFailure or Never
+  restartPolicy: OnFailure
+
+# retentionDays is how many days backup files are kept; older files are deleted after each backup
+retentionDays: 7
+
+# env contains environment variables passed to the backup container
+env:
+  # env.DB_CONNECTION is the full MongoDB connection string
+  DB_CONNECTION: "mongodb://todoapp:todoapp@mongodb:27017/todoapp?replicaSet=rs0"
+
+# resources defines CPU and memory requests/limits for the backup container
+resources:
+  requests:
+    # resources.requests.cpu is the minimum CPU the container is guaranteed
+    cpu: 50m
+    # resources.requests.memory is the minimum memory the container is guaranteed
+    memory: 128Mi
+  limits:
+    # resources.limits.cpu is the maximum CPU the container may use
+    cpu: 200m
+    # resources.limits.memory is the maximum memory the container may use
+    memory: 256Mi
+
+# Persistent Volume Claim configures
+persistence:
+  # persistence.keepOnUninstall keeps the PVC (and backups) after helm uninstall
+  keepOnUninstall: true
+  # persistence.existingClaim uses an already existing PVC instead of creating a new one
+  existingClaim: ""
+  # persistence.accessModes are the access modes of the PVC
+  accessModes:
+    - ReadWriteOnce
+  # persistence.size is the requested storage size
+  size: 5Gi
+  # persistence.storageClass is the StorageClass of the PVC
+  storageClass: local-path

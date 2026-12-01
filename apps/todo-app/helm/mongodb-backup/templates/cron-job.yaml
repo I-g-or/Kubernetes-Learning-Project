@@ -1,0 +1,74 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "mongodb-backup.fullname" . }}
+  labels:
+    {{- include "mongodb-backup.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.schedule.cron | quote }}
+  {{- if .Values.schedule.timeZone }}
+  timeZone: {{ .Values.schedule.timeZone | quote }}
+  {{- end }}
+  concurrencyPolicy: {{ .Values.schedule.concurrencyPolicy }}
+
+  startingDeadlineSeconds: {{ .Values.schedule.startingDeadlineSeconds }}
+
+  successfulJobsHistoryLimit: {{ .Values.schedule.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.schedule.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.job.backoffLimit }}
+      ttlSecondsAfterFinished: {{ .Values.job.ttlSecondsAfterFinished }}
+      template:
+        metadata:
+          labels:
+            {{- include "mongodb-backup.selectorLabels" . | nindent 12 }}
+        spec:
+          restartPolicy: {{ .Values.job.restartPolicy }}
+          containers:
+            - name: mongodb-backup
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+
+                  TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+                  BACKUP_DIR="/backup"
+                  BACKUP_FILE="${BACKUP_DIR}/mongodb-backup-${TIMESTAMP}.archive.gz"
+
+                  echo "=== MongoDB backup started at ${TIMESTAMP} ==="
+                  echo "Target: ${BACKUP_FILE}"
+
+                  # Dump to a temporary file first, so an interrupted run never leaves a broken backup
+                  mongodump \
+                    --uri="${DB_CONNECTION}" \
+                    --archive="${BACKUP_FILE}.tmp" \
+                    --gzip
+                  mv "${BACKUP_FILE}.tmp" "${BACKUP_FILE}"
+
+                  echo "Backup finished successfully"
+                  ls -lh "${BACKUP_DIR}"
+
+                  # === Delete backups older than {{ .Values.retentionDays }} days ===
+                  find "${BACKUP_DIR}" -name "mongodb-backup-*.archive.gz" -mtime +{{ .Values.retentionDays }} -delete || true
+                  echo "Old backups cleaned (older than {{ .Values.retentionDays }} days)"
+                  ls -lh "${BACKUP_DIR}" || true
+              env:
+                - name: DB_CONNECTION
+                  value: {{ .Values.env.DB_CONNECTION | quote }}
+              volumeMounts:
+                - name: backup-storage
+                  mountPath: /backup
+              resources:
+                {{- toYaml .Values.resources | nindent 16 }}
+          volumes:
+            - name: backup-storage
+              {{- if .Values.persistence.enabled }}
+              persistentVolumeClaim:
+                claimName: {{ include "mongodb-backup.claimName" . }}
+              {{- else }}
+              emptyDir: {}
+              {{- end }}

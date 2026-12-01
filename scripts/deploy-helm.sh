@@ -65,6 +65,11 @@ kubectl wait --for=condition=ready pod \
   -n "${NAMESPACE}" \
   --timeout=300s
 
+# === Install MongoDB backup chart (daily CronJob + PVC) ===
+helm upgrade --install mongodb-backup "${CHARTS_DIR}/mongodb-backup" \
+  --namespace "${NAMESPACE}" \
+  --set env.DB_CONNECTION="mongodb://todoapp:todoapp@mongodb:27017/todoapp?replicaSet=rs0"
+
 # === Install todo-app backend chart ===
 helm upgrade --install todo-backend "${CHARTS_DIR}/backend" \
   --namespace "${NAMESPACE}" \
