@@ -1,0 +1,63 @@
+{{- if .Values.seed.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "backend.fullname" . }}-seed
+  labels:
+    helm.sh/chart: {{ include "backend.chart" . }}
+    app.kubernetes.io/name: {{ include "backend.name" . }}-seed
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: seed
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/part-of: todo-app
+  annotations:
+    "helm.sh/hook": post-install
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": {{ .Values.seed.hookDeletePolicy | quote }}
+spec:
+  backoffLimit: {{ .Values.seed.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.seed.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "backend.name" . }}-seed
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: seed
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: seed
+          image: "{{ .Values.seed.image.repository }}:{{ .Values.seed.image.tag }}"
+          imagePullPolicy: {{ .Values.seed.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              BASE="http://{{ include "backend.fullname" . }}:{{ .Values.service.port }}"
+
+              echo "Waiting for the API: ${BASE}{{ .Values.seed.healthPath }}"
+              i=0
+              until curl -fsS -o /dev/null "${BASE}{{ .Values.seed.healthPath }}"; do
+                i=$((i + 1))
+                if [ "$i" -ge {{ .Values.seed.wait.retries }} ]; then
+                  echo "API is not ready after $i attempts, giving up"
+                  exit 1
+                fi
+                sleep {{ .Values.seed.wait.intervalSeconds }}
+              done
+              echo "API is ready"
+              {{- range $i, $task := .Values.seed.tasks }}
+
+              echo "Creating task {{ add $i 1 }} of {{ len $.Values.seed.tasks }}"
+              curl -fsS -X POST "${BASE}{{ $.Values.seed.api.path }}" \
+                -H "Content-Type: application/json" \
+                --data-binary @- <<'EOF'
+              {{ dict $.Values.seed.api.textField $task | merge (deepCopy $.Values.seed.api.extraFields) | toJson }}
+              EOF
+              echo
+              {{- end }}
+
+              echo "Initial tasksfinished"
+          resources:
+            {{- toYaml .Values.seed.resources | nindent 12 }}
+{{- end }}

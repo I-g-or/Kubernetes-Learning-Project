@@ -85,3 +85,52 @@ autoscaling:
   targetCPUUtilizationPercentage: 70
   # autoscaling.targetMemoryUtilizationPercentage is the target average memory utilization (in %)
   targetMemoryUtilizationPercentage: 70
+
+# seed configures the post-install hook Job that creates the initial tasks
+seed:
+  # seed.enabled turns the hook on/off
+  enabled: true
+  # seed.hookDeletePolicy controls when Helm deletes the hook Job
+  # Use "before-hook-creation" only, to keep the finished Job and its logs for inspection
+  hookDeletePolicy: hook-succeeded
+  # seed.backoffLimit is how many times the Job may fail before it is marked as failed
+  backoffLimit: 2
+  # seed.activeDeadlineSeconds is the maximum total run time of the Job
+  activeDeadlineSeconds: 300
+  # seed.image configures the lightweight image with curl
+  image:
+    repository: curlimages/curl
+    tag: "8.11.1"
+    pullPolicy: IfNotPresent
+  # seed.healthPath is the path polled until the API is ready
+  healthPath: /healthz
+  # seed.wait configures the readiness loop
+  wait:
+    # seed.wait.retries is the maximum number of health checks
+    retries: 10
+    # seed.wait.intervalSeconds is the pause between health checks
+    intervalSeconds: 5
+  # seed.api describes how to create one task (VERIFY against the real API!)
+  api:
+    # seed.api.path is the POST endpoint, including the /api prefix
+    path: /api/task
+    # seed.api.textField is the JSON field that holds the task text
+    textField: task
+    # seed.api.extraFields are extra JSON fields sent with every task
+    extraFields:
+      status: false
+  # seed.resources defines CPU and memory requests/limits for the seed container
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: 50m
+      memory: 32Mi
+  # seed.tasks is the list of initial tasks
+  tasks:
+    - "Welcome! This is your to-do list"
+    - "To add a task, type its text into the Create Task field and press Enter"
+    - "Click Done to mark a task as completed: the card border turns green"
+    - "Click Undo to mark a task as not completed again: the border turns yellow"
+    - "Click Delete to remove a task. Delete this card to try it out"
